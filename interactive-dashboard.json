@@ -1,0 +1,211 @@
+{
+  "name": "PM Copilot Dashboard v3 - Corporate Design",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## PM Copilot Dashboard Setup\n1. Select your Google Sheets OAuth2 credential on Read Projects, Read Tasks, and Read Risks.\n2. The dashboard is read-only and uses the same spreadsheet as the chat workflow.\n3. Activate this workflow after testing, then open the Production URL shown in Dashboard Webhook.\n4. Refresh the browser to reload the latest sheet data.\n5. Chart.js is loaded from jsDelivr CDN; the dashboard needs internet access in the browser.",
+        "height": 250,
+        "width": 390
+      },
+      "id": "580da92f-3ea0-4a5f-ae0d-6ad38f79ba54",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        144,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "fa696368-5a90-4e75-96a0-ca0b105d14de",
+      "name": "Respond with Dashboard",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        688,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const projects = $('Read Projects').all().map(x => x.json);\nconst tasks = $('Read Tasks').all().map(x => x.json);\nconst risks = $('Read Risks').all().map(x => x.json);\nconst parts = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());\nconst today = `${parts.find(x=>x.type==='year').value}-${parts.find(x=>x.type==='month').value}-${parts.find(x=>x.type==='day').value}`;\nfunction dateOnly(v){ if(v===null||v===undefined||v==='')return null; const s=String(v).trim(); let m=s.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/); if(m)return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`; const d=new Date(s); return isNaN(d)?null:d.toISOString().slice(0,10); }\nconst norm=v=>String(v??'').trim().toLowerCase();\nconst completed=t=>norm(t.Status)==='completed';\nconst activeRisk=r=>!['closed','resolved','cancelled','canceled','complete','completed'].includes(norm(r.Status));\nconst esc=s=>String(s??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));\nconst enrichedProjects=projects.map(p=>{\n const pt=tasks.filter(t=>String(t.Project_ID)===String(p.Project_ID));\n const pr=risks.filter(r=>String(r.Project_ID)===String(p.Project_ID)&&activeRisk(r));\n const overdue=pt.filter(t=>dateOnly(t.Due_Date)&&dateOnly(t.Due_Date)<today&&!completed(t));\n const health=pr.some(r=>norm(r.Risk_Level)==='high')||pt.some(t=>norm(t.Status)==='blocked'&&norm(t.Priority)==='critical')?'Red':(overdue.length||pr.some(r=>norm(r.Risk_Level)==='medium'))?'Amber':'Green';\n return {...p,health,overdueCount:overdue.length,activeRiskCount:pr.length,taskCount:pt.length};\n});\nconst data={projects:enrichedProjects,tasks,risks,today};\nconst jsonData=JSON.stringify(data).replace(/</g,'\\\\u003c');\nconst html=`<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>PM Copilot Dashboard</title><script src=\"https://cdn.jsdelivr.net/npm/chart.js\"></script><style>\n:root{--bg:#f4f6fa;--card:#fff;--ink:#172033;--muted:#697586;--line:#e6eaf0;--blue:#4867d6;--red:#d9534f;--amber:#d99a2b;--green:#269b78}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,Segoe UI,Arial,sans-serif}.wrap{width:min(1500px,100%);margin:auto;padding:24px clamp(12px,2.5vw,32px)}.top{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap;margin-bottom:20px}.top h1{font-size:clamp(21px,2vw,28px);margin:0}.muted{color:var(--muted)}.date{font-size:12px;color:var(--muted)}.filters{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.filters select,.btn{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--ink);font:inherit}.btn{cursor:pointer;background:#172033;color:#fff;border-color:#172033}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}.card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:17px;box-shadow:0 3px 12px #18243a08}.kpi span{color:var(--muted);font-size:12px}.kpi strong{display:block;font-size:clamp(24px,2.4vw,31px);margin-top:5px}.section{margin-top:16px}.section h2{font-size:16px;margin:0 0 13px}.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:14px}.chartbox{height:260px;position:relative;max-width:100%}.tablewrap{overflow-x:auto;max-width:100%}table{width:100%;border-collapse:collapse;min-width:580px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap}td{font-size:13px}.bar{height:7px;background:#edf0f6;border-radius:8px;overflow:hidden;width:90px;display:inline-block;margin-right:7px;vertical-align:middle}.bar i{display:block;height:100%;background:var(--blue);border-radius:8px}.pill{padding:4px 9px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap}.pill.red{background:#fdebea;color:#b83e3a}.pill.amber{background:#fff4dc;color:#9c6b12}.pill.green{background:#e5f6ef;color:#187a5d}.risklegend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}.detailgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.detail{background:#f7f8fb;border-radius:10px;padding:12px}.detail small{display:block;color:var(--muted);font-size:11px}.detail b{display:block;margin-top:3px}.empty{padding:20px;color:var(--muted);text-align:center}.footer{text-align:center;color:var(--muted);font-size:11px;margin:20px 0 4px}.hide{display:none!important}@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}.detailgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.wrap{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.card{padding:13px}.filters{width:100%}.filters select{flex:1;min-width:0}.chartbox{height:230px}.detailgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}\n</style></head><body><main class=\"wrap\">\n<header class=\"top\"><div><h1>Project Management Dashboard</h1><div class=\"muted\">Portfolio intelligence · Live Google Sheets data</div></div><div class=\"filters\"><span class=\"date\">Updated: ${today} · Asia/Riyadh</span><select id=\"projectFilter\" aria-label=\"Filter by project\"><option value=\"all\">All Projects</option>${enrichedProjects.map(p=>`<option value=\"${esc(p.Project_ID)}\">${esc(p.Project_Name)}</option>`).join('')}</select><select id=\"statusFilter\" aria-label=\"Filter by status\"><option value=\"all\">All Statuses</option>${[...new Set(projects.map(p=>p.Status).filter(Boolean))].map(s=>`<option value=\"${esc(s)}\">${esc(s)}</option>`).join('')}</select><select id=\"priorityFilter\" aria-label=\"Filter by priority\"><option value=\"all\">All Priorities</option>${[...new Set(tasks.map(t=>t.Priority).filter(Boolean))].map(s=>`<option value=\"${esc(s)}\">${esc(s)}</option>`).join('')}</select><button class=\"btn\" id=\"refreshBtn\">↻ Refresh</button></div></header>\n<section class=\"grid\" id=\"kpis\"></section>\n<section class=\"section card\" id=\"projectDetail\"><h2>Selected Project</h2><div class=\"detailgrid\" id=\"detailGrid\"></div></section>\n<section class=\"section two\"><div class=\"card\"><h2>Project Progress</h2><div class=\"chartbox\"><canvas id=\"progressChart\"></canvas></div></div><div class=\"card\"><h2>Task Status</h2><div class=\"chartbox\"><canvas id=\"taskChart\"></canvas></div></div></section>\n<section class=\"section two\"><div class=\"card\"><h2>Risk Distribution</h2><div class=\"chartbox\"><canvas id=\"riskChart\"></canvas></div><div class=\"risklegend\" id=\"riskLegend\"></div></div><div class=\"card\"><h2>Task Alerts</h2><div class=\"detailgrid\" id=\"alerts\"></div></div></section>\n<section class=\"section card\"><h2>Project Performance</h2><div class=\"tablewrap\"><table><thead><tr><th>Project</th><th>Status</th><th>Progress</th><th>Health</th><th>Overdue</th><th>Active Risks</th></tr></thead><tbody id=\"projectRows\"></tbody></table></div></section>\n<section class=\"section two\"><div class=\"card\"><h2>Tasks</h2><div class=\"tablewrap\"><table><thead><tr><th>Task</th><th>Project</th><th>Owner</th><th>Due Date</th><th>Status</th><th>Priority</th></tr></thead><tbody id=\"taskRows\"></tbody></table></div></div><div class=\"card\"><h2>Active Risks</h2><div class=\"tablewrap\"><table><thead><tr><th>Risk</th><th>Project</th><th>Level</th><th>Owner</th><th>Mitigation Plan</th><th>Status</th></tr></thead><tbody id=\"riskRows\"></tbody></table></div></div></section>\n<div class=\"footer\">Read-only dashboard · Source: Google Sheets · Use Refresh to load the latest data</div></main>\n<script>\nconst D=${jsonData}; const norm=v=>String(v??'').trim().toLowerCase(); const done=t=>norm(t.Status)==='completed'; const activeRisk=r=>!['closed','resolved','cancelled','canceled','complete','completed'].includes(norm(r.Status));\nfunction dateOnly(v){if(!v)return null;const s=String(v).trim();const m=s.match(/^(\\\\d{4})[-/](\\\\d{1,2})[-/](\\\\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');const d=new Date(s);return isNaN(d)?null:d.toISOString().slice(0,10)}\nfunction overdue(t){const d=dateOnly(t.Due_Date);return d&&d<D.today&&!done(t)}function dueSoon(t){const d=dateOnly(t.Due_Date);const end=new Date(D.today+'T00:00:00Z');end.setUTCDate(end.getUTCDate()+3);return d&&!done(t)&&d>=D.today&&d<=end.toISOString().slice(0,10)}\nlet charts={};\nfunction makeChart(id,type,labels,values,colors,extra={}){if(charts[id])charts[id].destroy();charts[id]=new Chart(document.getElementById(id),{type,data:{labels,datasets:[{data:values,backgroundColor:colors,borderWidth:0,borderRadius:type==='bar'?6:0,label:extra.label||''}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:8}}},...(type==='bar'?{indexAxis:'y',scales:{x:{beginAtZero:true,max:100,ticks:{callback:v=>v+'%'}},y:{grid:{display:false}}}}:{})}});\n}\nfunction render(){const pid=document.getElementById('projectFilter').value, st=document.getElementById('statusFilter').value, pri=document.getElementById('priorityFilter').value;\nconst selectedProjects=D.projects.filter(p=>(pid==='all'||String(p.Project_ID)===pid)&&(st==='all'||String(p.Status)===st));const ids=new Set(selectedProjects.map(p=>String(p.Project_ID)));\nconst selectedTasks=D.tasks.filter(t=>ids.has(String(t.Project_ID))&&(pri==='all'||String(t.Priority)===pri));const selectedRisks=D.risks.filter(r=>ids.has(String(r.Project_ID))&&activeRisk(r));\nconst completed=selectedTasks.filter(done), late=selectedTasks.filter(overdue), blocked=selectedTasks.filter(t=>norm(t.Status)==='blocked'), soon=selectedTasks.filter(dueSoon);\nconst high=selectedRisks.filter(r=>norm(r.Risk_Level)==='high'),med=selectedRisks.filter(r=>norm(r.Risk_Level)==='medium'),low=selectedRisks.filter(r=>norm(r.Risk_Level)==='low');\nconst avg=selectedProjects.length?selectedProjects.reduce((a,p)=>a+(Number(p.Overall_Progress)||0),0)/selectedProjects.length:0;\nconst active=selectedProjects.filter(p=>['in progress','active'].includes(norm(p.Status))).length;\nconst cards=[['Projects',selectedProjects.length],['Average Progress',avg.toFixed(1)+'%'],['Tasks',selectedTasks.length],['Active High Risks',high.length],['Active Projects',active],['Task Completion Rate',selectedTasks.length?(completed.length/selectedTasks.length*100).toFixed(1)+'%':'0.0%'],['Overdue Tasks',late.length],['Blocked Tasks',blocked.length]];\ndocument.getElementById('kpis').innerHTML=cards.map(c=>\\`<div class=\"card kpi\"><span>\\${c[0]}</span><strong>\\${c[1]}</strong></div>\\`).join('');\nconst p=pid==='all'?null:selectedProjects[0];document.getElementById('detailGrid').innerHTML=p?[['Project Manager',p.Project_Manager],['Start Date',dateOnly(p.Start_Date)||'—'],['End Date',dateOnly(p.End_Date)||'—'],['Health',p.health],['Description',p.Description||'—'],['Project ID',p.Project_ID],['Progress',String(p.Overall_Progress)+'%'],['Tasks',p.taskCount]] .map(x=>\\`<div class=\"detail\"><small>\\${x[0]}</small><b>\\${x[1]??'—'}</b></div>\\`).join(''):\\`<div class=\"detail\"><small>View</small><b>Portfolio overview</b></div><div class=\"detail\"><small>Projects included</small><b>\\${selectedProjects.length}</b></div>\\`;\nmakeChart('progressChart','bar',selectedProjects.map(p=>p.Project_Name),selectedProjects.map(p=>Number(p.Overall_Progress)||0),'#4867d6');\nconst statusLabels=['Completed','Overdue','Blocked','Due Soon','Other Open'];const other=Math.max(0,selectedTasks.length-completed.length-late.length-blocked.length-soon.length);makeChart('taskChart','doughnut',statusLabels,[completed.length,late.length,blocked.length,soon.length,other],['#269b78','#d9534f','#d99a2b','#6687df','#aeb7c7']);\nmakeChart('riskChart','doughnut',['High','Medium','Low'],[high.length,med.length,low.length],['#d9534f','#d99a2b','#269b78']);\ndocument.getElementById('riskLegend').innerHTML=[['High',high.length,'#d9534f'],['Medium',med.length,'#d99a2b'],['Low',low.length,'#269b78']].map(x=>\\`<span><i class=\"dot\" style=\"background:\\${x[2]}\"></i>\\${x[0]} \\${x[1]}</span>\\`).join('');\nconst eligible=completed.filter(t=>dateOnly(t.Due_Date)&&dateOnly(t.Actual_Completion_Date));const ontime=eligible.length?eligible.filter(t=>dateOnly(t.Actual_Completion_Date)<=dateOnly(t.Due_Date)).length/eligible.length*100:null;\ndocument.getElementById('alerts').innerHTML=[['Due Soon',soon.length],['On-Time Completion',ontime===null?'N/A':ontime.toFixed(1)+'%'],['Eligible Completed Tasks',eligible.length],['Active Risks',selectedRisks.length]].map(x=>\\`<div class=\"detail\"><small>\\${x[0]}</small><b>\\${x[1]}</b></div>\\`).join('');\ndocument.getElementById('projectRows').innerHTML=selectedProjects.map(p=>\\`<tr><td>\\${p.Project_Name}</td><td>\\${p.Status}</td><td><div class=\"bar\"><i style=\"width:\\${Math.max(0,Math.min(100,Number(p.Overall_Progress)||0))}%\"></i></div>\\${p.Overall_Progress}%</td><td><span class=\"pill \\${p.health.toLowerCase()}\">\\${p.health}</span></td><td>\\${p.overdueCount}</td><td>\\${p.activeRiskCount}</td></tr>\\`).join('')||'<tr><td colspan=\"6\" class=\"empty\">No projects match these filters</td></tr>';\ndocument.getElementById('taskRows').innerHTML=selectedTasks.map(t=>\\`<tr><td>\\${t.Task_Name||''}</td><td>\\${t.Project_ID||''}</td><td>\\${t.Owner||''}</td><td>\\${dateOnly(t.Due_Date)||'—'}</td><td>\\${t.Status||''}</td><td>\\${t.Priority||''}</td></tr>\\`).join('')||'<tr><td colspan=\"6\" class=\"empty\">No tasks match these filters</td></tr>';\ndocument.getElementById('riskRows').innerHTML=selectedRisks.map(r=>\\`<tr><td>\\${r.Risk_Description||''}</td><td>\\${r.Project_ID||''}</td><td><span class=\"pill \\${norm(r.Risk_Level)}\">\\${r.Risk_Level||''}</span></td><td>\\${r.Risk_Owner||''}</td><td>\\${r.Mitigation_Plan||'—'}</td><td>\\${r.Status||''}</td></tr>\\`).join('')||'<tr><td colspan=\"6\" class=\"empty\">No active risks</td></tr>';\n}\n['projectFilter','statusFilter','priorityFilter'].forEach(id=>document.getElementById(id).addEventListener('change',render));document.getElementById('refreshBtn').addEventListener('click',()=>location.reload());render();\n</script></body></html>`;\nreturn [{json:{html}}];"
+      },
+      "id": "e7fded41-cd39-48d8-aa85-8449215d8523",
+      "name": "Build Dashboard HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEETS_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Risks",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "facb3858-3188-4427-a280-6f936f20eb3d",
+      "name": "Read Risks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        144,
+        608
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEETS_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Tasks",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "fc6126c7-50b1-48c9-addb-301f083f9746",
+      "name": "Read Tasks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        144,
+        400
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEETS_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Projects",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "79f89dae-e8b9-4173-8dd4-7bd0d484ec5f",
+      "name": "Read Projects",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        144,
+        208
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "path": "pm-copilot-dashboard",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "672c9ca1-c395-4306-8025-d4079c51e158",
+      "name": "Dashboard Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        400
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Build Dashboard HTML": {
+      "main": [
+        [
+          {
+            "node": "Respond with Dashboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Risks": {
+      "main": [
+        [
+          {
+            "node": "Build Dashboard HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Tasks": {
+      "main": [
+        [
+          {
+            "node": "Read Risks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Projects": {
+      "main": [
+        [
+          {
+            "node": "Read Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dashboard Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read Projects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "5dfa3596-b655-4fdb-8695-b11a41850c15",
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}

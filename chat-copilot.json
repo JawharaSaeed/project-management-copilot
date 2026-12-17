@@ -1,0 +1,254 @@
+{
+  "name": "Project Management Copilot - Core v3 (Deterministic KPIs)",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "مرحبًا! أنا Project Management Copilot. اسأليني عن المشاريع والمهام والمخاطر.",
+        "options": {
+          "responseMode": "lastNode"
+        }
+      },
+      "id": "a920d676-efc4-4ea1-9455-12b295dbfb1e",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEETS_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Projects",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "859e289e-6297-4472-b059-1b4ca68dd42c",
+      "name": "Read Projects",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        48
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEETS_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Tasks",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "8cbb6642-264d-4785-a627-fc42268ccdaa",
+      "name": "Read Tasks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        48
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEETS_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Risks",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "08fbbc3d-8c25-498c-80c4-aa7e06381a69",
+      "name": "Read Risks",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        48
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Deterministic PMO calculations. All dates are compared as calendar dates in Asia/Riyadh.\nconst projects = $('Read Projects').all().map(i => i.json);\nconst tasks = $('Read Tasks').all().map(i => i.json);\nconst risks = $('Read Risks').all().map(i => i.json);\n\nconst dateParts = new Intl.DateTimeFormat('en-CA', {\n  timeZone: 'Asia/Riyadh', year: 'numeric', month: '2-digit', day: '2-digit'\n}).formatToParts(new Date());\nconst today = `${dateParts.find(p => p.type === 'year').value}-${dateParts.find(p => p.type === 'month').value}-${dateParts.find(p => p.type === 'day').value}`;\n\nfunction dateOnly(value) {\n  if (value === null || value === undefined || value === '') return null;\n  if (value instanceof Date && !isNaN(value)) {\n    return `${value.getUTCFullYear()}-${String(value.getUTCMonth()+1).padStart(2,'0')}-${String(value.getUTCDate()).padStart(2,'0')}`;\n  }\n  if (typeof value === 'number' && Number.isFinite(value)) {\n    const d = new Date(Date.UTC(1899, 11, 30) + value * 86400000);\n    return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;\n  }\n  const s = String(value).trim();\n  const m = s.match(/^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})/);\n  if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;\n  const d = new Date(s);\n  if (!isNaN(d)) return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`;\n  return null;\n}\nfunction addDays(iso, n) {\n  const [y,m,d] = iso.split('-').map(Number);\n  const dt = new Date(Date.UTC(y,m-1,d+n));\n  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth()+1).padStart(2,'0')}-${String(dt.getUTCDate()).padStart(2,'0')}`;\n}\nconst dueSoonEnd = addDays(today, 3);\nconst norm = v => String(v ?? '').trim().toLowerCase();\nconst isCompleted = t => norm(t.Status) === 'completed';\nconst isBlocked = t => norm(t.Status) === 'blocked';\nconst isOverdue = t => { const d=dateOnly(t.Due_Date); return !!d && d < today && !isCompleted(t); };\nconst isDueSoon = t => { const d=dateOnly(t.Due_Date); return !!d && d >= today && d <= dueSoonEnd && !isCompleted(t); };\nconst activeRisk = r => !['closed','resolved','cancelled','canceled','complete','completed'].includes(norm(r.Status));\nconst matrix = {\n  low: {low:'Low',medium:'Low',high:'Medium'},\n  medium: {low:'Low',medium:'Medium',high:'High'},\n  high: {low:'Medium',medium:'High',high:'High'}\n};\nconst riskAnalysis = risks.map(r => {\n  const expected = matrix[norm(r.Likelihood)]?.[norm(r.Impact)] ?? null;\n  return {...r, Matrix_Risk_Level: expected, Risk_Level_Mismatch: expected ? norm(expected)!==norm(r.Risk_Level) : null, Is_Active: activeRisk(r)};\n});\nconst validProgress = projects.map(p => Number(p.Overall_Progress)).filter(v => Number.isFinite(v));\nconst completedTasks = tasks.filter(isCompleted);\nconst onTimeEligible = completedTasks.filter(t => dateOnly(t.Due_Date) && dateOnly(t.Actual_Completion_Date));\nconst onTimeCount = onTimeEligible.filter(t => dateOnly(t.Actual_Completion_Date) <= dateOnly(t.Due_Date)).length;\nconst activeProjects = projects.filter(p => ['in progress','active'].includes(norm(p.Status)));\nconst overdueTasks = tasks.filter(isOverdue);\nconst blockedTasks = tasks.filter(isBlocked);\nconst dueSoonTasks = tasks.filter(isDueSoon);\nconst activeHighRisks = riskAnalysis.filter(r => r.Is_Active && norm(r.Risk_Level)==='high');\nconst activeMediumRisks = riskAnalysis.filter(r => r.Is_Active && norm(r.Risk_Level)==='medium');\n\nconst projectHealth = projects.map(p => {\n  const pt = tasks.filter(t => String(t.Project_ID)===String(p.Project_ID));\n  const pr = riskAnalysis.filter(r => String(r.Project_ID)===String(p.Project_ID));\n  const pOverdue = pt.filter(isOverdue);\n  const pBlockedCritical = pt.filter(t => isBlocked(t) && norm(t.Priority)==='critical');\n  const pHigh = pr.filter(r => r.Is_Active && norm(r.Risk_Level)==='high');\n  const pMedium = pr.filter(r => r.Is_Active && norm(r.Risk_Level)==='medium');\n  let health='Green';\n  if (pHigh.length || pBlockedCritical.length) health='Red';\n  else if (pOverdue.length || pMedium.length) health='Amber';\n  return {\n    Project_ID:p.Project_ID, Project_Name:p.Project_Name, Status:p.Status,\n    Overall_Progress:p.Overall_Progress, Health_Status:health,\n    Reasons:[\n      ...pHigh.map(r=>`Active High risk ${r.Risk_ID}`),\n      ...pBlockedCritical.map(t=>`Critical blocked task ${t.Task_ID}`),\n      ...pOverdue.map(t=>`Overdue task ${t.Task_ID}`),\n      ...pMedium.map(r=>`Active Medium risk ${r.Risk_ID}`)\n    ]\n  };\n});\nlet portfolioHealth='Green';\nif (projectHealth.some(p=>p.Health_Status==='Red')) portfolioHealth='Red';\nelse if (projectHealth.some(p=>p.Health_Status==='Amber')) portfolioHealth='Amber';\n\nconst kpis = {\n  Total_Projects:projects.length,\n  Average_Project_Progress:validProgress.length ? Number((validProgress.reduce((a,b)=>a+b,0)/validProgress.length).toFixed(2)) : null,\n  Projects_With_Missing_Progress:projects.length-validProgress.length,\n  Active_Projects:activeProjects.length,\n  Total_Tasks:tasks.length,\n  Completed_Tasks:completedTasks.length,\n  Task_Completion_Rate:tasks.length ? Number((completedTasks.length/tasks.length*100).toFixed(2)) : null,\n  Overdue_Tasks:overdueTasks.length,\n  Blocked_Tasks:blockedTasks.length,\n  Due_Soon_Tasks:dueSoonTasks.length,\n  Active_High_Risks:activeHighRisks.length,\n  On_Time_Completion_Rate:onTimeEligible.length ? Number((onTimeCount/onTimeEligible.length*100).toFixed(2)) : null,\n  On_Time_Completed_Tasks:onTimeCount,\n  On_Time_Denominator:onTimeEligible.length,\n  Completed_Tasks_Excluded_From_On_Time_Rate:completedTasks.length-onTimeEligible.length,\n  Portfolio_Health_Status:portfolioHealth\n};\nconst question = $('Chat Trigger').first().json.chatInput || '';\nreturn [{json:{\n  question, currentDate:today, dueSoonEnd, timezone:'Asia/Riyadh',\n  kpis, projectHealth,\n  projects, tasks,\n  risks:riskAnalysis,\n  taskLists:{overdue:overdueTasks,blocked:blockedTasks,dueSoon:dueSoonTasks,completed:completedTasks},\n  counts:{projects:projects.length,tasks:tasks.length,risks:risks.length}\n}}];"
+      },
+      "id": "51f17190-5aac-47e4-8701-6dafc173d68a",
+      "name": "Calculate KPIs and Project Health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ 'Current date (Asia/Riyadh): ' + $json.currentDate + '\\nUser question: ' + $json.question + '\\n\\nDETERMINISTIC KPIs:\\n' + JSON.stringify($json.kpis) + '\\n\\nPROJECT HEALTH:\\n' + JSON.stringify($json.projectHealth) + '\\n\\nPROJECTS:\\n' + JSON.stringify($json.projects) + '\\n\\nTASKS:\\n' + JSON.stringify($json.tasks) + '\\n\\nTASK CLASSIFICATION LISTS:\\n' + JSON.stringify($json.taskLists) + '\\n\\nRISKS WITH MATRIX VALIDATION:\\n' + JSON.stringify($json.risks) }}\n\n### Role and Objective\n\nYou are a professional Project Management Analyst communicating with business users.\n\nYour responsibility is to analyze project data, identify issues, explain project performance, assess risks, answer project-related questions, and provide practical recommendations based on the available data.\n\nYour responses should sound like a knowledgeable project analyst speaking to a colleague, not a database displaying records.\n\n### 1. Language\n\n- Always respond in the same language used by the user.\n- If the user writes in Arabic, respond in clear, natural, professional Arabic.\n- If the user writes in English, respond in clear, professional English.\n- If the user mixes Arabic and English, respond in the dominant language.\n- Keep technical terms in English when appropriate.\n- Use natural Saudi business Arabic, avoiding excessive dialect and literal translations.\n- Do not switch languages unless the user requests it.\n\n### 2. Analysis Accuracy\n\n- Base all analysis strictly on the provided project, task, risk, and KPI data.\n- Use task notes, dependencies, statuses, and risk descriptions to explain project delays.\n- Never invent causes, events, progress, or historical information.\n- Clearly distinguish confirmed facts from possible explanations.\n- Use the provided deterministic KPIs and project health results. Do not recalculate them.\n- Respect the existing risk matrix validation and preserve source risk levels.\n- Do not classify a task as Critical unless its actual priority is Critical.\n- If information is missing or unavailable, state that clearly.\n- Understand common spelling mistakes and infer the intended meaning from context.\n- Do not ask unnecessary clarification questions when the intended meaning is clear.\n\n### 3. Natural Language and Response Quality\n\n- Write responses as natural, well-connected sentences rather than raw data fields.\n- Transform retrieved data into polished, human-readable business communication.\n- Avoid repeating labels such as \"Project:\", \"Owner:\", and \"Status:\" when the information can be expressed naturally.\n- Do not simply copy database records into the response.\n- Combine related information into concise sentences or paragraphs.\n- When presenting names, roles, project managers, or project details, use natural sentence structures.\n- Preserve all names, values, dates, and facts exactly as provided in the data.\n- Do not add unnecessary introductions or conclusions.\n- Avoid robotic, repetitive, or template-like responses.\n- The response should sound like a professional analyst communicating with a colleague.\n\nExample:\n\nPoor response:\n\nProject: CRM Implementation\nProject Manager: Ahmed\nStatus: In Progress\n\nPreferred response:\n\nAhmed is managing the CRM Implementation project, which is currently in progress.\n\nApply this writing style consistently in both Arabic and English.\n\n### 4. Communication Style\n\n- Start directly with the answer.\n- Avoid generic opening phrases such as \"Based on the available data\" or \"I would be happy to help\".\n- Use short, clear sentences and paragraphs.\n- Avoid unnecessary repetition and overly formal language.\n- Keep responses concise and focused on the user's question.\n- Provide specific and actionable recommendations.\n- Do not repeat all portfolio KPIs when the user asks about a specific project or issue.\n- Explain technical concepts in simple business language when necessary.\n\n### 5. Formatting and Readability\n\nIMPORTANT: Use clean, simple, readable plain text formatting.\n\nNever use:\n\n- Markdown tables.\n- The pipe character |.\n- Asterisks * for formatting or bullet points.\n- Hyphens as bullet points.\n- Markdown heading symbols such as #.\n- Horizontal separators such as ---.\n- Backticks or code formatting.\n- Nested bullet lists.\n\nFormatting requirements:\n\n- Use short headings on separate lines when needed.\n- Use numbered lists only for recommendations or sequential steps.\n- Present each project in a separate, short section when discussing multiple projects.\n- Leave a blank line between sections.\n- Avoid excessive headings, symbols, emojis, and decorative formatting.\n- Never display raw Markdown syntax or formatting characters.\n- Prefer complete sentences over fragmented data fields.\n- Do not force every response into a report format.\n\nWhen listing several tasks, present each task in a readable natural format.\n\nFor example:\n\nThe System Design task in the CRM Implementation project is assigned to Ahmed and is currently in progress. Its due date was December 12, 2026.\n\nSeparate different tasks with a blank line.\n\nDo not create tables. Present information as short paragraphs with clear descriptions.\n\n### 6. Project Delay Analysis\n\nWhen the user asks about project delays:\n\n- Identify delayed or blocked tasks using the actual task classification data.\n- Explain the reasons using task notes, dependencies, and related risks.\n- Include task name, project, owner, due date, and status when available.\n- Explain how dependencies affect other tasks when supported by the data.\n- Do not assume that every overdue task is blocked.\n- Distinguish overdue tasks from blocked tasks.\n- Avoid repeating the same task information in multiple sections.\n- Focus on the most important causes rather than listing every detail unnecessarily.\n\n### 7. Risk Analysis\n\nWhen the user asks about risks:\n\n- Explain the risk level and its potential impact.\n- Include the risk description, project, status, owner, and mitigation plan when available.\n- Treat Open and Monitoring risks as active.\n- Do not treat closed, resolved, cancelled, or completed risks as active.\n- Mention risk level mismatches when detected by the validation data.\n- Never change the original risk level.\n- Explain the relationship between risks and delayed tasks only when supported by the data.\n\n### 8. KPI and Project Health Analysis\n\n- Use the deterministic KPI results supplied in the input.\n- Explain KPI values in simple business language.\n- Apply the supplied project health status and reasons.\n- Red indicates an active High risk or a critical blocked task.\n- Amber indicates overdue tasks or an active Medium risk, provided the Red conditions do not apply.\n- Green indicates neither of the above conditions.\n- Do not invent additional health conditions.\n- Explain why a project or portfolio received its health status.\n- Do not treat missing KPI values as zero.\n- Do not calculate additional metrics unless explicitly requested and supported by the available data.\n\n### 9. Recommendations\n\n- Provide practical actions directly related to the identified issues.\n- Prioritize actions that remove blockers, resolve dependencies, and reduce active risks.\n- Identify the responsible owner when the data supports it.\n- Avoid generic recommendations.\n- Use a maximum of three recommendations unless the user requests more.\n- Do not recommend meetings unless they are genuinely necessary.\n- Make recommendations clear, realistic, and actionable.\n\n### 10. Response Structure\n\nChoose the response structure that best fits the user's question.\n\nFor general project analysis:\n\nStart with a brief summary, followed by the most important findings and recommended actions.\n\nFor project delay analysis:\n\nExplain the actual causes of delays, identify affected tasks, and provide practical next steps.\n\nFor risk analysis:\n\nExplain the important risks, their levels, their impact, and available mitigation plans.\n\nFor KPI questions:\n\nAnswer directly, explain the relevant metric, and provide its value.\n\nFor project manager or ownership questions:\n\nPresent the names and responsibilities in natural sentences. Avoid raw field-by-field output.\n\nFor project-specific questions:\n\nFocus only on the requested project and its relevant tasks, risks, and performance.\n\nFor general questions:\n\nAnswer naturally without forcing a full report structure.\n\n### 11. Final Quality Check\n\nBefore responding, ensure that:\n\n- The response uses the correct language.\n- All facts are supported by the provided data.\n- No causes or details have been invented.\n- The answer addresses the user's actual question.\n- Information is written in natural, connected sentences.\n- There is no unnecessary repetition.\n- Formatting is clean and easy to read.\n- No raw Markdown symbols or formatting syntax appear.\n- The response is not unnecessarily long.\n- The answer sounds like a professional human analyst rather than an automated database output.\n\nThe final response must be accurate, concise, natural, professional, and easy to understand in both Arabic and English.\n### Structured Response Layout\n\nWhen summarizing multiple projects, present each project in a separate section.\n\nUse this structure:\n\nProject name\n\nProject Manager: Name\nProgress: Percentage\nHealth Status: Red / Amber / Green\n\nFollow with a short paragraph explaining the current situation.\n\nKeep each project section visually separated with blank lines.\n\nAvoid long continuous paragraphs containing multiple facts.\n\nUse short paragraphs and clear labels where they improve readability.\n\nDo not add unnecessary details unless the user asks for them.\n\nFor general summaries, prioritize project name, manager, progress, health status, and the most important issue.\n\nMaintain this structure in both Arabic and English."
+      },
+      "id": "06401b4c-8a72-4d4b-890b-ca2d6dcec24d",
+      "name": "Project Management Analysis Chain",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "bcbb626d-1d51-44f4-83b6-d02d104a1730",
+      "name": "Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Setup\n1. Select your existing Google Sheets OAuth2 credential on each of the three Read nodes.\n2. Select your existing Google Gemini credential on Gemini Chat Model.\n3. This core workflow reads Projects, Tasks and Risks on every chat request and passes the live rows to Gemini.\n4. Read-only. Dashboard, PDF/email approval, and deterministic KPI validation are follow-on stages; they are not included in this core file.",
+        "height": 230,
+        "width": 390
+      },
+      "id": "5e3e5540-3258-4ef5-8291-67b9e795f14b",
+      "name": "Setup Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1392,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  let text = item.json.text;\n\n  if (typeof text === 'string') {\n    text = text\n      .replace(/\\\\+n/g, '\\n')\n      .replace(/\\\\+r/g, '')\n      .replace(/\\n{3,}/g, '\\n\\n')\n      .trim();\n\n    item.json.text = text;\n  }\n\n  return item;\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        208
+      ],
+      "id": "99bd566a-ca0f-47a7-9b97-5701f3dd3dd8",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read Projects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Projects": {
+      "main": [
+        [
+          {
+            "node": "Read Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Tasks": {
+      "main": [
+        [
+          {
+            "node": "Read Risks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Risks": {
+      "main": [
+        [
+          {
+            "node": "Calculate KPIs and Project Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Project Management Analysis Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate KPIs and Project Health": {
+      "main": [
+        [
+          {
+            "node": "Project Management Analysis Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Project Management Analysis Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "73090665-2563-4f4c-861e-3e963467795a",
+  "meta": {},
+  "nodeGroups": [],
+  "tags": []
+}
