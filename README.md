@@ -36,7 +36,7 @@ Project Management Copilot consists of two independent workflows connected to th
 
 ## System Architecture
 
-![System Architecture](architecture/system-architecture.png)
+![System Architecture](system-architecture.png)
 
 Google Sheets provides the project data. n8n processes the data and calculates project KPIs, while Gemini supports the chatbot's interpretation and recommendations. The solution provides two outputs: an AI chatbot and an interactive dashboard.
 
@@ -44,19 +44,19 @@ Google Sheets provides the project data. n8n processes the data and calculates p
 
 ### Dashboard
 
-![Dashboard overview](screenshots/dashboard/01-dashboard-overview.png)
+![Dashboard overview](01-dashboard-overview.png)
 
-![Project performance](screenshots/dashboard/02-project-performance.png)
+![Project performance](02-project-performance.png)
 
-![Tasks and risks](screenshots/dashboard/03-tasks-and-active-risks-page1.png)
+![Tasks and risks](03-tasks-and-active-risks-page1.png)
 
 ### Chatbot
 
-![Project overview](screenshots/chatbot/01-project-overview.png)
+![Project overview](01-project-overview.png)
 
-![Overdue task analysis](screenshots/chatbot/02-overdue-task-analysis.png)
+![Overdue task analysis](02-overdue-task-analysis.png)
 
-![Risk analysis](screenshots/chatbot/03-risk-analysis-english.png)
+![Risk analysis](03-risk-analysis-english.png)
 
 ## Data Structure
 
