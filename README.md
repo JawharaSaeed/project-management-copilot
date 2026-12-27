@@ -111,7 +111,3 @@ project-management-copilot/
 - PDF report generation.
 - Scheduled email delivery with user approval.
 - Additional project performance metrics.
-
-## Author
-
-Developed as a portfolio project exploring AI-powered business process automation and project management.
